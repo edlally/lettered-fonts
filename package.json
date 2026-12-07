@@ -1,0 +1,34 @@
+{
+  "name": "lettered-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lettered \u2014 rings built from the letters themselves. Next.js site hosting the ring configurator.",
+  "scripts": {
+    "engine": "node scripts/build-engine.mjs",
+    "engine:watch": "node scripts/build-engine.mjs --watch",
+    "dev": "node scripts/dev.mjs",
+    "live": "node scripts/dev.mjs --live",
+    "prebuild": "npm run engine",
+    "build": "next build",
+    "start": "next start",
+    "build:static": "npm run engine && node scripts/build-static.mjs",
+    "typecheck": "npm run engine && tsc --noEmit",
+    "build:artifact": "npm run build:static && node scripts/package-artifact.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "stripe": "23.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lettered engine — dev harness</title>
+<style>
+html,body{margin:0;height:100%;background:#000}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;background:#0c0b0a;color:#f1ebe0;font:16px Georgia,serif}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><div id="err"></div>
+<!-- Standalone harness for the headless engine (used by tools/*.py). build.py inlines engine.js + modules + fonts here. -->
+<script>
+/*@@ENGINE@@*/
+</script>
+<script>
+window.__events=[];
+RingEngines.lettered.mount({canvas:document.getElementById('gl'),on:(type,data)=>{
+  window.__events.push([type,data]);
+  if(type==='error'&&!data.recoverable){const e=document.getElementById('err');e.textContent=data.message;e.style.display='flex';}
+}});
+</script>
+</body>
+</html>

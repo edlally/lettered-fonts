@@ -1,0 +1,42 @@
+--- src_before_fx.html	2026-12-01 20:12:58.983535168 +0000
++++ removed_fx/src_fx.html	2026-12-01 20:20:57.570944124 +0000
+@@ -600,10 +600,17 @@
+ }`;
+ 
+ const FS_DISP=`#version 300 es
+-precision highp float; uniform sampler2D uAcc; uniform vec2 uRes; uniform float uExp; out vec4 o;
++precision highp float; uniform sampler2D uAcc,uBloom; uniform vec2 uRes; uniform float uExp,uBloomI,uCA; out vec4 o;
+ vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
++vec3 accB(vec2 p){vec2 q=p-0.5,f=fract(q);ivec2 i=ivec2(floor(q)),mx=ivec2(uRes)-1;
++  vec3 a=texelFetch(uAcc,clamp(i,ivec2(0),mx),0).rgb,b=texelFetch(uAcc,clamp(i+ivec2(1,0),ivec2(0),mx),0).rgb,
++       c=texelFetch(uAcc,clamp(i+ivec2(0,1),ivec2(0),mx),0).rgb,d=texelFetch(uAcc,clamp(i+ivec2(1,1),ivec2(0),mx),0).rgb;
++  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+ void main(){
+-  vec3 c=texelFetch(uAcc,ivec2(gl_FragCoord.xy),0).rgb*uExp;
++  vec2 cen=0.5*uRes,fc=gl_FragCoord.xy,pp=(fc-cen)/cen.y;float rr=length(pp);
++  float ca=uCA*(0.0022+0.0004*rr*rr);   /* lateral fringing: red magnified out, blue in, growing slowly with distance from the centre */
++  vec3 c=vec3(accB(cen+(fc-cen)*(1.0+ca)).r,texelFetch(uAcc,ivec2(fc),0).g,accB(cen+(fc-cen)*(1.0-ca)).b)*uExp;
++  if(uBloomI>0.0)c+=texture(uBloom,fc/uRes).rgb*uBloomI;
+   c=aces(c); c=pow(c,vec3(1.0/2.2));
+   vec2 q=gl_FragCoord.xy/uRes-0.5; c*=1.0-0.55*dot(q,q);
+   float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); c+=(n-0.5)/255.0;
+@@ -717,7 +724,10 @@
+ }
+ function displayPT(){
+   const G=CGL;gl.bindFramebuffer(gl.FRAMEBUFFER,G?G.rt.pt.f:null);gl.viewport(0,0,rw,rh);gl.disable(gl.DEPTH_TEST);gl.useProgram(DISP.p);gl.bindVertexArray(G.fsVAO);
++  const I=window.__fxPT||FX_PT,bl=ptBloom(targets[cur].tex,st.exposure,rw,rh);
++  gl.bindFramebuffer(gl.FRAMEBUFFER,G.rt.pt.f);gl.viewport(0,0,rw,rh);gl.useProgram(DISP.p);gl.bindVertexArray(G.fsVAO);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,targets[cur].tex);gl.uniform1i(DISP.u.uAcc,0);
++  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bl||G.rt.bu[0].t);gl.uniform1i(DISP.u.uBloom,1);gl.uniform1f(DISP.u.uBloomI,bl?I.bloom:0);gl.uniform1f(DISP.u.uCA,I.ca);
+   gl.uniform2f(DISP.u.uRes,rw,rh);gl.uniform1f(DISP.u.uExp,st.exposure);gl.drawArrays(gl.TRIANGLES,0,3);
+ }
+ let lastMix=0;
+@@ -824,7 +834,7 @@
+ (async()=>{
+   await loadFonts(); buildUI(); sizeTargets();
+   try{buildStreet();initCrowd();initCityGL();rw=0;sizeTargets();}catch(e){console.error(e);fatal('Could not start the city view: '+e.message);return;}
+-  window.__lettered={st,rebuild,cam,defaultView,resetAccum,get count(){return count},get fc(){return fc},get busy(){return building},render:()=>{renderPass();displayPT();composite(lastMix);},sizeTargets,world,crowd,step:(n,dt)=>{for(let i=0;i<n;i++)stepCrowd(dt||0.05);},zoom:(mm,az,el,pov)=>{cam.pov=pov||null;cam.dist=cam.dgoal=mm;if(az!==undefined)cam.az=az;if(el!==undefined)cam.el=el;resetAccum();},set maxSamples(v){maxSamples=v},get ring(){return RING},get fem(){return FEM_STATE},exportSTL,applyStress,runAnalysis,femSolve,makeSDF,cut:CUT,cutSeek};
++  window.__lettered={st,rebuild,cam,defaultView,resetAccum,get count(){return count},get fc(){return fc},get busy(){return building},render:()=>{renderPass();displayPT();composite(lastMix);},sizeTargets,world,crowd,step:(n,dt)=>{for(let i=0;i<n;i++)stepCrowd(dt||0.05);},zoom:(mm,az,el,pov)=>{cam.pov=pov||null;cam.dist=cam.dgoal=mm;if(az!==undefined)cam.az=az;if(el!==undefined)cam.el=el;resetAccum();},set maxSamples(v){maxSamples=v},get ring(){return RING},get fem(){return FEM_STATE},exportSTL,applyStress,runAnalysis,femSolve,makeSDF,cut:CUT,cutSeek,get cgl(){return CGL},redisplay:()=>{displayPT();composite(lastMix);}};
+   $('#cutSkip').onclick=()=>{CUT.skip=true;};addEventListener('keydown',e=>{if(e.key==='Escape'&&CUT.active)CUT.skip=true;});
+   await rebuild(); defaultView(); requestAnimationFrame(frame);
+ })();

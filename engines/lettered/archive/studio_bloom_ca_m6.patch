@@ -1,0 +1,61 @@
+--- m6_before_fx.js	2026-12-01 20:12:58.985026377 +0000
++++ removed_fx/m6_fx.js	2026-12-01 20:20:57.572374088 +0000
+@@ -488,10 +488,16 @@
+ uniform sampler2D uSrc;uniform vec2 uTexel;uniform float uFirst,uThr,uKnee;out vec4 o;
+ vec3 pre(vec3 c){if(uFirst<0.5)return c;float br=max(c.r,max(c.g,c.b));float sf=clamp(br-uThr+uKnee,0.0,2.0*uKnee);sf=sf*sf/(4.0*uKnee+1e-4);return c*(max(sf,br-uThr)/max(br,1e-4));}
+ vec3 tx(vec2 uv,vec2 d){return pre(texture(uSrc,uv+d*uTexel).rgb);}
+-void main(){vec2 uv=gl_FragCoord.xy*uTexel*0.5;
++void main(){vec2 uv=gl_FragCoord.xy*uTexel*2.0;
+   vec3 a=tx(uv,vec2(-2,2)),b=tx(uv,vec2(0,2)),c=tx(uv,vec2(2,2)),d=tx(uv,vec2(-2,0)),e=tx(uv,vec2(0,0)),f=tx(uv,vec2(2,0)),g=tx(uv,vec2(-2,-2)),h=tx(uv,vec2(0,-2)),i=tx(uv,vec2(2,-2));
+   vec3 j=tx(uv,vec2(-1,1)),k=tx(uv,vec2(1,1)),l=tx(uv,vec2(-1,-1)),m=tx(uv,vec2(1,-1));
+   o=vec4(e*0.125+(a+c+g+i)*0.03125+(b+d+f+h)*0.0625+(j+k+l+m)*0.125,1.0);}`;
++const FS_PTB=HEAD+`
++uniform sampler2D uAcc;uniform vec2 uSrcRes,uDstRes;uniform float uExp,uThr,uKnee;out vec4 o;
++vec3 pre(vec3 c){float br=max(c.r,max(c.g,c.b));float sf=clamp(br-uThr+uKnee,0.0,2.0*uKnee);sf=sf*sf/(4.0*uKnee+1e-4);return c*(max(sf,br-uThr)/max(br,1e-4));}
++vec3 f(vec2 q){return pre(min(texelFetch(uAcc,clamp(ivec2(floor(q)),ivec2(0),ivec2(uSrcRes)-1),0).rgb*uExp,vec3(16.0)));}
++void main(){vec2 sc=uSrcRes/uDstRes,pos=gl_FragCoord.xy*sc,d=0.25*sc;
++  o=vec4((f(pos+vec2(-d.x,-d.y))+f(pos+vec2(d.x,-d.y))+f(pos+vec2(-d.x,d.y))+f(pos+vec2(d.x,d.y)))*0.25,1.0);}`;
+ const FS_BUP=HEAD+`
+ uniform sampler2D uLow,uHigh;uniform vec2 uTexel;out vec4 o;
+ void main(){vec2 uv=(gl_FragCoord.xy)*uTexel;vec2 t=uTexel*1.0;
+@@ -514,7 +520,7 @@
+   return texture(uSrc,uv).rgb+texture(uBloom,uv).rgb*uBloomI;}
+ void main(){
+   vec2 p=(gl_FragCoord.xy-0.5*uRes)/(0.5*uRes.y);float r=length(p);vec2 px=vec2(1.0)/(0.5*uRes.y);
+-  float ca=0.0035*uK*r*r;vec3 c=vec3(0.0);
++  float ca=0.0035*uK*r*r+0.0022+0.0004*r*r;vec3 c=vec3(0.0);
+   vec2 o4[4]=vec2[4](vec2(0.25,0.1),vec2(-0.1,0.25),vec2(-0.25,-0.1),vec2(0.1,-0.25));
+   for(int i=0;i<4;i++){vec2 q=p+o4[i]*px;c+=vec3(samp(q*(1.0+ca)).r,samp(q).g,samp(q*(1.0-ca)).b);}
+   c*=0.25*uExp*uLook.z;
+@@ -535,7 +541,7 @@
+   const G={};
+   G.progs={prim:mkProg(VS_PRIM,FS_PRIM),cap:mkProg(VS_CAP,FS_CAP),primSh:mkProg(VS_PRIM,FS_SHPRIM),capSh:mkProg(VS_CAP,FS_NULL),
+     ground:mkProg(VS_GROUND,FS_GROUND),sky:mkProg(VS_FS,FS_SKY),ring:mkProg(VS_FS,FS_RING),lens:mkProg(VS_FS,FS_LENS),comp:mkProg(VS_FS,FS_COMP),
+-    prelit:mkProg(VS_FS,FS_PRELIT),ao:mkProg(VS_FS,FS_AO),blur:mkProg(VS_FS,FS_BLUR),ssr:mkProg(VS_FS,FS_SSR),resolve:mkProg(VS_FS,FS_RESOLVE),bdown:mkProg(VS_FS,FS_BDOWN),bup:mkProg(VS_FS,FS_BUP),taa:mkProg(VS_FS,FS_TAA)};
++    prelit:mkProg(VS_FS,FS_PRELIT),ao:mkProg(VS_FS,FS_AO),blur:mkProg(VS_FS,FS_BLUR),ssr:mkProg(VS_FS,FS_SSR),resolve:mkProg(VS_FS,FS_RESOLVE),bdown:mkProg(VS_FS,FS_BDOWN),ptb:mkProg(VS_FS,FS_PTB),bup:mkProg(VS_FS,FS_BUP),taa:mkProg(VS_FS,FS_TAA)};
+   /* meshes */
+   const prims=[meshBox(),meshCyl(20,false,0),meshCyl(4,true,Math.PI/4),meshSphere(14,20),meshTorus(1,0.05,36,8)];
+   const cm=meshCapsule(10,14);
+@@ -746,6 +752,22 @@
+   tri();
+   return {C,k,asp};
+ }
++/* very slight bloom + chromatic fringing for the path-traced studio view (tunable live through window.__fxPT) */
++const FX_PT={bloom:0.045,thr:1.5,knee:0.45,ca:1.0};
++function ptBloom(accTex,expo,aw,ah){
++  const G=CGL,rt=G.rt,I=window.__fxPT||FX_PT;if(!(I.bloom>0))return null;
++  const target=(r,w,h)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,r.f);gl.viewport(0,0,w,h);},tri=()=>gl.drawArrays(gl.TRIANGLES,0,3);
++  const bindT=(Q,name,unit,t)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);if(Q.u[name]!=null)gl.uniform1i(Q.u[name],unit);};
++  gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(G.fsVAO);
++  let P=G.progs.ptb;gl.useProgram(P.p);target(rt.bd[0],rt.bd[0].w,rt.bd[0].h);
++  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,accTex);gl.uniform1i(P.u.uAcc,0);
++  gl.uniform2f(P.u.uSrcRes,aw,ah);gl.uniform2f(P.u.uDstRes,rt.bd[0].w,rt.bd[0].h);gl.uniform1f(P.u.uExp,expo);gl.uniform1f(P.u.uThr,I.thr);gl.uniform1f(P.u.uKnee,I.knee);tri();
++  P=G.progs.bdown;gl.useProgram(P.p);gl.uniform1f(P.u.uFirst,0);
++  for(let i=1;i<5;i++){target(rt.bd[i],rt.bd[i].w,rt.bd[i].h);bindT(P,'uSrc',0,rt.bd[i-1].t);gl.uniform2f(P.u.uTexel,1/rt.bd[i-1].w,1/rt.bd[i-1].h);tri();}
++  P=G.progs.bup;gl.useProgram(P.p);
++  for(let i=3;i>=0;i--){target(rt.bu[i],rt.bu[i].w,rt.bu[i].h);bindT(P,'uLow',0,i===3?rt.bd[4].t:rt.bu[i+1].t);bindT(P,'uHigh',1,rt.bd[i].t);gl.uniform2f(P.u.uTexel,1/rt.bu[i].w,1/rt.bu[i].h);tri();}
++  return rt.bu[0].t;
++}
+ function setRingU(u){const t=(n,v)=>{if(u[n]!=null)gl.uniform1f(u[n],v);};
+   t('uRmid',ringInfo.rmid);t('uHalfT',ringInfo.halfT);t('uStripH',ringInfo.Hs);t('uRR',Math.min(0.34,st.thick*0.19));t('uStep',Math.min(0.4,st.thick*0.2));t('uBarT',barT());t('uGrvD',grvD());t('uCy',ringInfo.cy);t('uStanding',ringInfo.standing);if(u.uXP!=null)gl.uniform3fv(u.uXP,CUT.xp);if(u.uXR!=null)gl.uniformMatrix3fv(u.uXR,false,CUT.xr);}
+ let CTW=0;
